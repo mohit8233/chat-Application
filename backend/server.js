@@ -22,20 +22,25 @@ const server = http.createServer(app);
 // Security
 app.use(helmet());
 
-// CORS
-const allowedOrigins = (process.env.CLIENT_URL || "")
-  .split(",")
-  .map((url) => url.trim())
-  .filter(Boolean);
+// Allowed frontend origins
+const allowedOrigins = [
+  "http://localhost:5173",
+  "http://127.0.0.1:5173",
+  "https://chat-application1-phi.vercel.app",
+  ...(process.env.CLIENT_URL || "")
+    .split(",")
+    .map((url) => url.trim().replace(/\/$/, "")),
+];
 
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || allowedOrigins.includes(origin)) {
-        callback(null, true);
-      } else {
-        callback(new Error(`Not allowed by CORS: ${origin}`));
+      if (!origin || allowedOrigins.includes(origin.replace(/\/$/, ""))) {
+        return callback(null, true);
       }
+
+      console.error("Blocked CORS origin:", origin);
+      return callback(new Error(`Not allowed by CORS: ${origin}`));
     },
     credentials: true,
   })
@@ -78,8 +83,7 @@ const startServer = async () => {
 
     server.listen(PORT, "0.0.0.0", () => {
       console.log(`Chatify Server running on port ${PORT}`);
-      console.log(`Local: http://localhost:${PORT}`);
-      console.log(`Network: http://10.253.55.19:${PORT}`);
+      console.log(`Allowed Origins:`, allowedOrigins);
     });
   } catch (error) {
     console.error("Server startup failed:", error.message);
