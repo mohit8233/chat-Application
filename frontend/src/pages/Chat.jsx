@@ -1,5 +1,6 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { motion } from "framer-motion";
 import {
   MessageCircle, Search, Plus, MoreVertical, Phone, Video, Send,
@@ -35,6 +36,7 @@ const Chat = () => {
   // MESSAGE MENU
   const [deletingMessage, setDeletingMessage] = useState(null);
   const [openMessageMenu, setOpenMessageMenu] = useState(null);
+  const [messageMenuPosition, setMessageMenuPosition] = useState(null);
 
   // CONVERSATION MENU
   const [openConversationMenu, setOpenConversationMenu] = useState(null);
@@ -76,6 +78,50 @@ const Chat = () => {
 
   const socket = getSocket();
   const currentUserId = user?._id?.toString();
+
+  // CLOSE MESSAGE MENU
+  const closeMessageMenu = () => {
+    setOpenMessageMenu(null);
+    setMessageMenuPosition(null);
+  };
+
+  // OPEN MESSAGE MENU - VIEWPORT POSITIONING
+  const handleOpenMessageMenu = (event, messageId, isMine) => {
+    event.stopPropagation();
+
+    if (openMessageMenu === messageId) {
+      closeMessageMenu();
+      return;
+    }
+
+    const rect = event.currentTarget.getBoundingClientRect();
+
+    const menuWidth = 208;
+    const menuHeight = isMine ? 156 : 104;
+    const gap = 8;
+    const padding = 8;
+
+    let left = rect.right - menuWidth;
+
+    left = Math.max(
+      padding,
+      Math.min(left, window.innerWidth - menuWidth - padding)
+    );
+
+    let top = rect.bottom + gap;
+
+    if (top + menuHeight > window.innerHeight - padding) {
+      top = rect.top - menuHeight - gap;
+    }
+
+    top = Math.max(
+      padding,
+      Math.min(top, window.innerHeight - menuHeight - padding)
+    );
+
+    setMessageMenuPosition({ top, left });
+    setOpenMessageMenu(messageId);
+  };
 
   // STOP TYPING
   const stopTyping = (conversationId = activeConversationRef.current) => {
@@ -353,7 +399,7 @@ const Chat = () => {
     setMessages([]);
     setTypingUsers([]);
     setMessageText("");
-    setOpenMessageMenu(null);
+    closeMessageMenu();
     setOpenConversationMenu(null);
     setReplyingTo(null);
 
@@ -654,7 +700,7 @@ const Chat = () => {
         )
       );
 
-      setOpenMessageMenu(null);
+      closeMessageMenu();
     } catch (error) {
       console.error("Delete Message Error:", error);
 
@@ -706,7 +752,7 @@ const Chat = () => {
         )
       );
 
-      setOpenMessageMenu(null);
+      closeMessageMenu();
     } catch (error) {
       console.error("Delete For Me Error:", error);
 
@@ -1557,7 +1603,7 @@ const Chat = () => {
 
                       activeConversationRef.current = null;
                       setMobileChatOpen(false);
-                      setOpenMessageMenu(null);
+                      closeMessageMenu();
                       setReplyingTo(null);
                     }}
                     className="rounded-lg p-2 text-gray-500 hover:bg-gray-100 md:hidden"
@@ -1640,7 +1686,7 @@ const Chat = () => {
                 className="flex-1 overflow-y-auto px-4 py-5 sm:px-7"
                 onClick={(e) => {
                   if (!e.target.closest("[data-message-menu]")) {
-                    setOpenMessageMenu(null);
+                    closeMessageMenu();
                   }
                 }}
               >
@@ -1771,23 +1817,25 @@ const Chat = () => {
                               {isMine && <CheckCheck size={13} />}
                             </div>
 
-                            {/* MESSAGE OPTIONS - HOVER ONLY */}
+                            {/* MESSAGE OPTIONS TRIGGER */}
                             {!message.isDeleted && (
                               <div
                                 data-message-menu
-                                className={`absolute -top-3 right-1 z-50 transition-opacity duration-150 ${
+                                className={`absolute -top-3 z-30 transition-opacity duration-150 ${
+                                  isMine ? "right-1" : "left-1"
+                                } ${
                                   openMessageMenu === message._id
-                                    ? "opacity-100 pointer-events-auto"
-                                    : "opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto"
+                                    ? "pointer-events-auto opacity-100"
+                                    : "pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100"
                                 }`}
                               >
                                 <button
                                   type="button"
-                                  onClick={() =>
-                                    setOpenMessageMenu(
-                                      openMessageMenu === message._id
-                                        ? null
-                                        : message._id
+                                  onClick={(event) =>
+                                    handleOpenMessageMenu(
+                                      event,
+                                      message._id,
+                                      isMine
                                     )
                                   }
                                   title="Message options"
@@ -1795,48 +1843,6 @@ const Chat = () => {
                                 >
                                   <MoreVertical size={16} />
                                 </button>
-
-                                {openMessageMenu === message._id && (
-                                  <div className="absolute right-0 top-full z-[100] mt-2 w-52 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 shadow-2xl">
-                                    <button
-                                      type="button"
-                                      onClick={() => {
-                                        setReplyingTo(message);
-                                        setOpenMessageMenu(null);
-                                      }}
-                                      className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-green-50 hover:text-green-700"
-                                    >
-                                      <Reply size={16} />
-                                      Reply
-                                    </button>
-
-                                    <button
-                                      type="button"
-                                      disabled={deletingMessage === message._id}
-                                      onClick={() =>
-                                        handleDeleteMessageForMe(message._id)
-                                      }
-                                      className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-                                    >
-                                      <Trash2 size={16} />
-                                      Delete for Me
-                                    </button>
-
-                                    {isMine && (
-                                      <button
-                                        type="button"
-                                        disabled={deletingMessage === message._id}
-                                        onClick={() =>
-                                          handleDeleteMessage(message._id)
-                                        }
-                                        className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50"
-                                      >
-                                        <Trash2 size={16} />
-                                        Delete for Everyone
-                                      </button>
-                                    )}
-                                  </div>
-                                )}
                               </div>
                             )}
                           </div>
@@ -2016,6 +2022,91 @@ const Chat = () => {
           )}
         </main>
       </div>
+
+      {/* MESSAGE MENU PORTAL - FIXED POSITION */}
+      {openMessageMenu &&
+        messageMenuPosition &&
+        createPortal(
+          <>
+            {/* OUTSIDE CLICK */}
+            <div
+              className="fixed inset-0 z-[9998]"
+              onClick={closeMessageMenu}
+            />
+
+            {/* DROPDOWN */}
+            <div
+              className="fixed z-[9999] w-52 overflow-hidden rounded-xl border border-gray-200 bg-white py-1 text-gray-700 shadow-2xl"
+              style={{
+                top: messageMenuPosition.top,
+                left: messageMenuPosition.left,
+              }}
+              onClick={(event) => event.stopPropagation()}
+            >
+              <button
+                type="button"
+                onClick={() => {
+                  const message = messages.find(
+                    (item) => item._id === openMessageMenu
+                  );
+
+                  if (message) {
+                    setReplyingTo(message);
+                  }
+
+                  closeMessageMenu();
+                }}
+                className="flex w-full items-center gap-3 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-green-50 hover:text-green-700"
+              >
+                <Reply size={16} />
+                Reply
+              </button>
+
+              <button
+                type="button"
+                disabled={deletingMessage === openMessageMenu}
+                onClick={() => {
+                  const messageId = openMessageMenu;
+                  closeMessageMenu();
+                  handleDeleteMessageForMe(messageId);
+                }}
+                className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-left text-sm text-gray-700 transition hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+              >
+                <Trash2 size={16} />
+                Delete for Me
+              </button>
+
+              {(() => {
+                const message = messages.find(
+                  (item) => item._id === openMessageMenu
+                );
+
+                const senderId =
+                  message?.sender?._id?.toString() ||
+                  message?.sender?.toString();
+
+                const isMine = senderId === currentUserId;
+
+                return isMine ? (
+                  <button
+                    type="button"
+                    disabled={deletingMessage === openMessageMenu}
+                    onClick={() => {
+                      const messageId = openMessageMenu;
+                      closeMessageMenu();
+                      handleDeleteMessage(messageId);
+                    }}
+                    className="flex w-full items-center gap-3 border-t border-gray-100 px-4 py-3 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50"
+                  >
+                    <Trash2 size={16} />
+                    Delete for Everyone
+                  </button>
+                ) : null;
+              })()}
+            </div>
+          </>,
+          document.body
+        )}
 
       {/* NEW CHAT MODAL */}
       {showNewChat && (
